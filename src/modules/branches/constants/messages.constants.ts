@@ -19,5 +19,6 @@ export const MESSAGES = {
         BRANCH_INACTIVE: 'Branch is inactive.',
         PHARMACY_NOT_FOUND: 'No Pharmacy found, please create it first.',
         CANNOT_DELETE_MAIN_BRANCH: 'Cannot delete the main branch of a pharmacy.',
+        COORDINATES_PAIR_REQUIRED: 'Both latitude and longitude must be provided together.',
     },
 } as const;

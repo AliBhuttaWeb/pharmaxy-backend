@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
     IsBoolean,
     IsEmail,
     IsLatitude,
     IsLongitude,
+    IsNotEmpty,
     IsOptional,
     IsPhoneNumber,
     IsString,
@@ -47,15 +49,17 @@ export class CreateBranchDto {
     @MaxLength(20)
     postal_code?: string;
 
-    @ApiPropertyOptional()
-    @IsOptional()
+    @ApiProperty()
+    @IsNotEmpty()
+    @Type(() => Number)
     @IsLatitude()
-    latitude?: number;
+    latitude!: number;
 
-    @ApiPropertyOptional()
-    @IsOptional()
+    @ApiProperty()
+    @IsNotEmpty()
+    @Type(() => Number)
     @IsLongitude()
-    longitude?: number;
+    longitude!: number;
 
     @ApiPropertyOptional()
     @IsOptional()

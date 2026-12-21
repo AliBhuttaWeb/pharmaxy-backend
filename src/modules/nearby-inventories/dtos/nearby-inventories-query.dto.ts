@@ -1,7 +1,16 @@
 import { PaginationQueryDto } from '@/common/pagination';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import {
+    IsLatitude,
+    IsLongitude,
+    IsNumber,
+    IsOptional,
+    IsString,
+    IsUUID,
+    MaxLength,
+    Min,
+} from 'class-validator';
 
 export class NearbyInventoriesQueryDto extends PaginationQueryDto {
     @ApiPropertyOptional({
@@ -55,7 +64,7 @@ export class NearbyInventoriesQueryDto extends PaginationQueryDto {
     })
     @IsOptional()
     @Type(() => Number)
-    @IsNumber()
+    @IsLatitude()
     latitude?: number;
 
     @ApiPropertyOptional({
@@ -63,6 +72,6 @@ export class NearbyInventoriesQueryDto extends PaginationQueryDto {
     })
     @IsOptional()
     @Type(() => Number)
-    @IsNumber()
+    @IsLongitude()
     longitude?: number;
 }

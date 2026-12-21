@@ -107,6 +107,16 @@ export class BranchesService {
 
         ensurePharmacyAccess(branch.pharmacy_id, currentUser);
 
+        const hasLatitude = dto.latitude !== undefined;
+        const hasLongitude = dto.longitude !== undefined;
+
+        if (
+            hasLatitude !== hasLongitude ||
+            (hasLatitude && (dto.latitude === null || dto.longitude === null))
+        ) {
+            throw new BadRequestException(MESSAGES.ERROR.COORDINATES_PAIR_REQUIRED);
+        }
+
         if (dto.name && dto.name !== branch.name) {
             const existingBranch = await this.branchesRepository.findByName(
                 branch.pharmacy_id,

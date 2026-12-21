@@ -92,6 +92,12 @@ export class NearbyInventoriesRepository {
                 id: branchId,
                 deleted_at: null,
                 is_active: true,
+                latitude: {
+                    not: null,
+                },
+                longitude: {
+                    not: null,
+                },
                 pharmacy: {
                     deleted_at: null,
                     status: PharmacyStatus.ACTIVE,
@@ -142,6 +148,12 @@ export class NearbyInventoriesRepository {
             branch: {
                 deleted_at: null,
                 is_active: true,
+                latitude: {
+                    not: null,
+                },
+                longitude: {
+                    not: null,
+                },
                 ...(city && {
                     city: {
                         contains: city,
@@ -211,6 +223,12 @@ export class NearbyInventoriesRepository {
                 branch: {
                     deleted_at: null,
                     is_active: true,
+                    latitude: {
+                        not: null,
+                    },
+                    longitude: {
+                        not: null,
+                    },
                     pharmacy: {
                         deleted_at: null,
                         status: PharmacyStatus.ACTIVE,

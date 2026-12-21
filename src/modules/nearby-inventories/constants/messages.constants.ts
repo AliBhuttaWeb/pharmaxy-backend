@@ -22,5 +22,8 @@ export const MESSAGES = {
             'Only the fulfilling (target) branch can confirm or complete a reservation.',
         BRANCH_PRODUCT_BATCH_NOT_FOUND:
             'Specified branch product batch was not found or does not have sufficient stock.',
+        ORIGIN_COORDINATES_REQUIRED:
+            'Branch location coordinates (latitude and longitude) are required to search nearby inventory. Please update your branch coordinates or provide latitude and longitude.',
+        COORDINATES_PAIR_REQUIRED: 'Both latitude and longitude must be provided together.',
     },
 } as const;
