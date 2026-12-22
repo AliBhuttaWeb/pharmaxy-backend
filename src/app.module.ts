@@ -37,6 +37,7 @@ import { SupportTicketsModule } from './modules/support-tickets/support-tickets.
 import { SystemLogsModule } from './modules/system-logs/system-logs.module';
 import { InvoicesModule } from './modules/invoices/invoices.module';
 import { NearbyInventoriesModule } from './modules/nearby-inventories/nearby-inventories.module';
+import { ContactRequestsModule } from './modules/contact-requests/contact-requests.module';
 
 @Module({
     imports: [
@@ -86,6 +87,7 @@ import { NearbyInventoriesModule } from './modules/nearby-inventories/nearby-inv
         SystemLogsModule,
         InvoicesModule,
         NearbyInventoriesModule,
+        ContactRequestsModule,
     ],
     providers: [
         {

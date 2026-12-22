@@ -41,6 +41,9 @@ export const DEFAULT_ROLE_PERMISSIONS = {
         // Product catalog
         ...Object.values(permissions.PRODUCTS_PERMISSIONS),
 
+        // Marketing contact / demo requests
+        ...Object.values(permissions.CONTACT_REQUESTS_PERMISSIONS),
+
         permissions.BRANCH_PRODUCT_BATCHES_PERMISSIONS.BRANCH_PRODUCT_BATCH_VIEW_LIST,
         permissions.BRANCH_PRODUCT_BATCHES_PERMISSIONS.BRANCH_PRODUCT_BATCH_VIEW_DETAIL,
 

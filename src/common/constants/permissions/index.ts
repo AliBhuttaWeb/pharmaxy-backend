@@ -33,3 +33,4 @@ export * from './branch-products.permissions';
 export * from './payment-methods.permissions';
 export * from './payment-providers.permissions';
 export * from './pharmacy-payment-methods.permissions';
+export * from './contact-requests.permissions';

@@ -1981,3 +1981,40 @@ model NearbyReservation {
   @@map("nearby_reservations")
 }
 
+enum ContactRequestStatus {
+  NEW
+  CONTACTED
+  DEMO_SCHEDULED
+  CLOSED
+
+  @@map("contact_request_status")
+}
+
+model ContactRequest {
+  id String @id @default(uuid()) @db.Uuid
+
+  full_name      String  @db.VarChar(120)
+  pharmacy_name  String  @db.VarChar(150)
+  email          String  @db.VarChar(255)
+  phone          String? @db.VarChar(30)
+  branch_count   String  @db.VarChar(30)
+  preferred_plan String? @db.VarChar(100)
+  message        String  @db.Text
+  status         ContactRequestStatus @default(NEW)
+
+  is_read     Boolean   @default(false)
+  read_at     DateTime?
+  admin_notes String?   @db.Text
+
+  deleted_at DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  @@index([email])
+  @@index([status])
+  @@index([is_read])
+  @@index([deleted_at])
+  @@index([created_at])
+  @@map("contact_requests")
+}
+
