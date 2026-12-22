@@ -21,7 +21,7 @@ import { AuthenticatedUser } from '@/modules/auth/types';
 import { BranchProductsRepository } from '@/modules/branch-products/repositories/branch-products.repository';
 import { BranchProductBatchesRepository } from '@/modules/branch-products/repositories/branch-product-batches.repository';
 import { PrismaService } from '@/database/prisma/prisma.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { ensurePharmacyAccess, getActivePharmacyId, isSuperAdmin } from '@/common/helpers';
 
 @Injectable()
@@ -50,11 +50,8 @@ export class PurchaseOrdersService {
             }
         }
 
-        const { limit, page } = query;
-        const { records, total } = await this.purchaseOrdersRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.purchaseOrdersRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {

@@ -1,21 +1,52 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@gen/prisma/client';
 
+import {
+    BaseRepository,
+    buildExcludeIdFilter,
+    buildOrderBy,
+    buildSearchFilter,
+    buildSoftDeleteFilter,
+} from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
 
 import { CreateProductDto, ProductQueryDto, UpdateProductDto } from '../dtos';
 
+const PRODUCT_RELATIONS = {
+    manufacturer: true,
+    category: true,
+    dosage_form: true,
+} satisfies Prisma.ProductInclude;
+
+type ProductWithRelations = Prisma.ProductGetPayload<{ include: typeof PRODUCT_RELATIONS }>;
+
 @Injectable()
-export class ProductsRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class ProductsRepository extends BaseRepository<
+    ProductWithRelations,
+    Prisma.ProductWhereInput,
+    CreateProductDto,
+    UpdateProductDto,
+    Prisma.ProductOrderByWithRelationInput,
+    typeof PRODUCT_RELATIONS
+> {
+    private static readonly SORTABLE_FIELDS = [
+        'name',
+        'generic_name',
+        'strength',
+        'pack_quantity',
+        'is_active',
+        'created_at',
+        'updated_at',
+    ] as const;
 
-    private readonly productRelations: Prisma.ProductInclude = {
-        manufacturer: true,
-        category: true,
-        dosage_form: true,
-    };
+    constructor(prisma: PrismaService) {
+        super(prisma, 'product', {
+            defaultInclude: PRODUCT_RELATIONS,
+            softDelete: true,
+        });
+    }
 
-    async findMany(query: ProductQueryDto) {
+    findMany(query: ProductQueryDto) {
         const {
             search,
             manufacturer_id,
@@ -31,114 +62,55 @@ export class ProductsRepository {
         } = query;
 
         const where: Prisma.ProductWhereInput = {
-            ...(is_deleted !== undefined && {
-                deleted_at: is_deleted ? { not: null } : null,
-            }),
-
-            ...(search && {
-                OR: [
-                    {
-                        name: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        generic_name: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        barcode: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                ],
-            }),
-
-            ...(manufacturer_id && {
-                manufacturer_id,
-            }),
-
-            ...(category_id && {
-                category_id,
-            }),
-
-            ...(dosage_form_id && {
-                dosage_form_id,
-            }),
-
-            ...(requires_prescription !== undefined && {
-                requires_prescription,
-            }),
-
-            ...(is_active !== undefined && {
-                is_active,
-            }),
+            ...buildSoftDeleteFilter(is_deleted),
+            ...buildSearchFilter(search, ['name', 'generic_name', 'barcode']),
+            ...(manufacturer_id && { manufacturer_id }),
+            ...(category_id && { category_id }),
+            ...(dosage_form_id && { dosage_form_id }),
+            ...(requires_prescription !== undefined && { requires_prescription }),
+            ...(is_active !== undefined && { is_active }),
         };
 
-        const orderBy: Prisma.ProductOrderByWithRelationInput = {
-            [(sort_by ?? 'name') as keyof Prisma.ProductOrderByWithRelationInput]:
-                sort_order ?? 'asc',
-        };
+        const orderBy = buildOrderBy(
+            sort_by,
+            sort_order,
+            ProductsRepository.SORTABLE_FIELDS,
+            'name',
+            'asc',
+        );
 
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.product.findMany({
-                where,
-                orderBy,
-                include: this.productRelations,
-            });
-            return { records };
-        }
-
-        const [records, total] = await this.prisma.$transaction([
-            this.prisma.product.findMany({
-                where,
-                orderBy,
-                include: this.productRelations,
-                skip: (page - 1) * limit,
-                take: limit,
-            }),
-
-            this.prisma.product.count({
-                where,
-            }),
-        ]);
-
-        return {
-            records,
-            total,
-        };
+        return this.paginate({ where, orderBy, page, limit });
     }
 
-    findById(id: string, includeDeleted = false) {
-        return this.prisma.product.findFirst({
-            where: {
-                id,
-                ...(!includeDeleted && { deleted_at: null }),
-            },
+    override findById(id: string, tx?: Prisma.TransactionClient): Promise<ProductWithRelations | null>;
+    override findById(
+        id: string,
+        includeDeleted?: boolean,
+        tx?: Prisma.TransactionClient,
+    ): Promise<ProductWithRelations | null>;
+    override findById(
+        id: string,
+        includeDeletedOrTx?: boolean | Prisma.TransactionClient,
+        tx?: Prisma.TransactionClient,
+    ) {
+        if (typeof includeDeletedOrTx === 'boolean') {
+            return includeDeletedOrTx
+                ? super.findByIdIncludingDeleted(id, tx)
+                : super.findById(id, tx);
+        }
 
-            include: this.productRelations,
-        });
+        return super.findById(id, includeDeletedOrTx);
     }
 
     findByBarcode(barcode: string, excludeId?: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).product.findFirst({
-            where: {
+        return this.findFirst(
+            {
                 barcode,
                 deleted_at: null,
-
-                ...(excludeId && {
-                    NOT: {
-                        id: excludeId,
-                    },
-                }),
+                ...buildExcludeIdFilter(excludeId),
             },
-        });
+            tx,
+        );
     }
 
     findByNameAndGenericName(
@@ -147,99 +119,26 @@ export class ProductsRepository {
         excludeId?: string,
         tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).product.findFirst({
-            where: {
-                name: {
-                    equals: name,
-                    mode: 'insensitive',
-                },
-                generic_name: {
-                    equals: genericName,
-                    mode: 'insensitive',
-                },
+        return this.findFirst(
+            {
+                name: { equals: name, mode: 'insensitive' },
+                generic_name: { equals: genericName, mode: 'insensitive' },
                 deleted_at: null,
-
-                ...(excludeId && {
-                    NOT: {
-                        id: excludeId,
-                    },
-                }),
+                ...buildExcludeIdFilter(excludeId),
             },
-        });
+            tx,
+        );
     }
 
-    create(data: CreateProductDto, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).product.create({
-            data,
-            include: this.productRelations,
-        });
+    existsByDosageForm(dosageFormId: string): Promise<boolean> {
+        return this.exists({ dosage_form_id: dosageFormId, deleted_at: null });
     }
 
-    update(id: string, data: UpdateProductDto, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).product.update({
-            where: {
-                id,
-            },
-
-            data,
-
-            include: this.productRelations,
-        });
+    existsByCategory(categoryId: string): Promise<boolean> {
+        return this.exists({ category_id: categoryId, deleted_at: null });
     }
 
-    async existsByDosageForm(dosageFormId: string): Promise<boolean> {
-        const count = await this.prisma.product.count({
-            where: {
-                dosage_form_id: dosageFormId,
-                deleted_at: null,
-            },
-        });
-        return count > 0;
-    }
-
-    async existsByCategory(categoryId: string): Promise<boolean> {
-        const count = await this.prisma.product.count({
-            where: {
-                category_id: categoryId,
-                deleted_at: null,
-            },
-        });
-        return count > 0;
-    }
-
-    async existsByManufacturer(manufacturerId: string): Promise<boolean> {
-        const count = await this.prisma.product.count({
-            where: {
-                manufacturer_id: manufacturerId,
-                deleted_at: null,
-            },
-        });
-        return count > 0;
-    }
-
-    delete(id: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).product.update({
-            where: {
-                id,
-            },
-
-            data: {
-                deleted_at: new Date(),
-            },
-        });
-    }
-
-    restore(id: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).product.update({
-            where: {
-                id,
-            },
-
-            data: {
-                deleted_at: null,
-            },
-
-            include: this.productRelations,
-        });
+    existsByManufacturer(manufacturerId: string): Promise<boolean> {
+        return this.exists({ manufacturer_id: manufacturerId, deleted_at: null });
     }
 }

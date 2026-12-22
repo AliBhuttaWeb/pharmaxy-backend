@@ -1,12 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { ContactRequestStatus, Prisma } from '@gen/prisma/client';
+import { ContactRequest, ContactRequestStatus, Prisma } from '@gen/prisma/client';
 
+import { BaseRepository, buildSearchFilter } from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
+
 import { ContactRequestQueryDto } from '../dtos/contact-request-query.dto';
 
 @Injectable()
-export class ContactRequestsRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class ContactRequestsRepository extends BaseRepository<
+    ContactRequest,
+    Prisma.ContactRequestWhereInput,
+    Prisma.ContactRequestCreateInput,
+    Prisma.ContactRequestUpdateInput,
+    Prisma.ContactRequestOrderByWithRelationInput
+> {
+    constructor(prisma: PrismaService) {
+        super(prisma, 'contactRequest', { softDelete: true });
+    }
 
     private buildWhere(query: ContactRequestQueryDto): Prisma.ContactRequestWhereInput {
         const { search, status, is_read } = query;
@@ -15,43 +25,34 @@ export class ContactRequestsRepository {
             deleted_at: null,
             ...(status && { status }),
             ...(is_read !== undefined && { is_read }),
-            ...(search && {
-                OR: [
-                    { full_name: { contains: search, mode: 'insensitive' } },
-                    { pharmacy_name: { contains: search, mode: 'insensitive' } },
-                    { email: { contains: search, mode: 'insensitive' } },
-                    { phone: { contains: search, mode: 'insensitive' } },
-                    { message: { contains: search, mode: 'insensitive' } },
-                ],
-            }),
+            ...buildSearchFilter(search, ['full_name', 'pharmacy_name', 'email', 'phone', 'message']),
         };
     }
 
-    create(data: Prisma.ContactRequestCreateInput) {
-        return this.prisma.contactRequest.create({ data });
+    findTodayByEmail(email: string) {
+        const startOfDay = new Date();
+        startOfDay.setHours(0, 0, 0, 0);
+
+        return this.prisma.contactRequest.findFirst({
+            where: {
+                email,
+                deleted_at: null,
+                created_at: { gte: startOfDay },
+            },
+            select: { id: true },
+        });
     }
 
     async findMany(query: ContactRequestQueryDto) {
         const where = this.buildWhere(query);
         const page = query.page ?? 1;
         const limit = query.limit ?? 10;
-        const skip = (page - 1) * limit;
 
-        const [records, total, unread, newCount, demoScheduled] = await Promise.all([
-            this.prisma.contactRequest.findMany({
-                where,
-                orderBy: [{ is_read: 'asc' }, { created_at: 'desc' }],
-                skip,
-                take: limit,
-            }),
-            this.prisma.contactRequest.count({ where }),
-            this.prisma.contactRequest.count({ where: { deleted_at: null, is_read: false } }),
-            this.prisma.contactRequest.count({
-                where: { deleted_at: null, status: ContactRequestStatus.NEW },
-            }),
-            this.prisma.contactRequest.count({
-                where: { deleted_at: null, status: ContactRequestStatus.DEMO_SCHEDULED },
-            }),
+        const [{ records, total = 0 }, unread, newCount, demoScheduled] = await Promise.all([
+            this.paginate({ where, orderBy: { created_at: 'desc' }, page, limit }),
+            this.count({ deleted_at: null, is_read: false }),
+            this.count({ deleted_at: null, status: ContactRequestStatus.NEW }),
+            this.count({ deleted_at: null, status: ContactRequestStatus.DEMO_SCHEDULED }),
         ]);
 
         return {
@@ -66,23 +67,7 @@ export class ContactRequestsRepository {
         };
     }
 
-    findById(id: string) {
-        return this.prisma.contactRequest.findFirst({
-            where: { id, deleted_at: null },
-        });
-    }
-
-    update(id: string, data: Prisma.ContactRequestUpdateInput) {
-        return this.prisma.contactRequest.update({
-            where: { id },
-            data,
-        });
-    }
-
-    softDelete(id: string) {
-        return this.prisma.contactRequest.update({
-            where: { id },
-            data: { deleted_at: new Date() },
-        });
+    softDelete(id: string, tx?: Prisma.TransactionClient) {
+        return super.delete(id, tx);
     }
 }

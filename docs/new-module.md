@@ -91,8 +91,10 @@ Create `dtos/index.ts` re-exporting all DTOs.
 ## 5. Repository
 
 - One file per Prisma model.
-- `private readonly relations` for shared includes.
-- `tx?` on all write methods.
+- Extend `BaseRepository` from `@/common/repositories` with `{ defaultInclude, softDelete }`.
+- Declare shared includes once (`const X_RELATIONS = { ... } satisfies Prisma.XInclude`).
+- Use `this.paginate(...)` with `buildSearchFilter`, `buildSoftDeleteFilter`, `buildOrderBy`, `buildDateRangeFilter`, and `buildExcludeIdFilter`.
+- `tx?` on all custom write methods.
 
 → See [repository.md](./repository.md) for full patterns.
 
@@ -103,7 +105,7 @@ Create `dtos/index.ts` re-exporting all DTOs.
 - Inject own repositories.
 - Inject other modules' services (not repositories) for cross-module calls.
 - Import `MESSAGES` from `'../constants'`.
-- Use `buildPaginationMeta` for list endpoints.
+- Use `buildPaginatedResponse(result, query)` from `@/common/pagination` for list endpoints.
 
 → See [service.md](./service.md) for full patterns.
 

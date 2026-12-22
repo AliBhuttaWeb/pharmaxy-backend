@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 import { Prisma } from '@gen/prisma/client';
 import { InvoiceStatus } from '@gen/prisma/enums';
@@ -72,15 +72,11 @@ export class CustomersService {
             ? getActivePharmacyId(user)
             : (query.pharmacy_id ?? getActivePharmacyId(user));
 
-        const { limit, page } = query;
-        const { records, total } = await this.customersRepository.findMany(
-            pharmacyId,
-            query,
+        const { records, total } = await this.customersRepository.findMany(pharmacyId, query);
+        const mappedRecords = (records || []).map((customer: any) =>
+            this.mapCustomerStats(customer),
         );
-        const mappedRecords = (records || []).map((customer: any) => this.mapCustomerStats(customer));
-        if (!total || !page || !limit) return { records: mappedRecords };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records: mappedRecords, pagination };
+        return buildPaginatedResponse({ records: mappedRecords, total }, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {

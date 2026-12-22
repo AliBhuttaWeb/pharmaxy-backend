@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { CreatePaymentMethodDto, PaymentMethodQueryDto, UpdatePaymentMethodDto } from '../dtos';
 import { PaymentMethodsRepository } from '../repositories/payment-methods.repository';
 import { MESSAGES } from '../constants';
@@ -9,11 +9,8 @@ export class PaymentMethodsService {
     constructor(private readonly paymentMethodsRepository: PaymentMethodsRepository) {}
 
     async findMany(query: PaymentMethodQueryDto) {
-        const { limit, page } = query;
-        const { records, total } = await this.paymentMethodsRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.paymentMethodsRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string) {

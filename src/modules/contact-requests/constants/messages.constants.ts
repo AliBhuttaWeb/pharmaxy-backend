@@ -6,5 +6,7 @@ export const CONTACT_REQUEST_MESSAGES = Object.freeze({
     },
     ERROR: {
         NOT_FOUND: 'Contact request not found.',
+        DUPLICATE_TODAY:
+            'A demo request with this email has already been submitted today. Our team will reach out shortly.',
     },
 } as const);

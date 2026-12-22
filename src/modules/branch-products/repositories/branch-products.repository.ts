@@ -1,153 +1,127 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@gen/prisma/client';
 
+import {
+    BaseRepository,
+    buildExcludeIdFilter,
+    buildOrderBy,
+    buildSearchFilter,
+    buildSoftDeleteFilter,
+} from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
 
-import { BranchProductQueryDto, BranchProductFieldsDto, UpdateBranchProductDto } from '../dtos';
+import { BranchProductFieldsDto, BranchProductQueryDto, UpdateBranchProductDto } from '../dtos';
+
+const BRANCH_PRODUCT_RELATIONS = {
+    branch: {
+        select: {
+            id: true,
+            name: true,
+            pharmacy_id: true,
+        },
+    },
+    product: {
+        select: {
+            id: true,
+            name: true,
+            generic_name: true,
+            strength: true,
+            pack_quantity: true,
+            dosage_form_id: true,
+            category_id: true,
+            is_active: true,
+            manufacturer: { select: { name: true, description: true } },
+            category: { select: { name: true, description: true } },
+            dosage_form: { select: { name: true, description: true } },
+        },
+    },
+} satisfies Prisma.BranchProductInclude;
+
+type BranchProductWithRelations = Prisma.BranchProductGetPayload<{
+    include: typeof BRANCH_PRODUCT_RELATIONS;
+}>;
 
 @Injectable()
-export class BranchProductsRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class BranchProductsRepository extends BaseRepository<
+    BranchProductWithRelations,
+    Prisma.BranchProductWhereInput,
+    Prisma.BranchProductUncheckedCreateInput,
+    UpdateBranchProductDto | Prisma.BranchProductUpdateInput,
+    Prisma.BranchProductOrderByWithRelationInput,
+    typeof BRANCH_PRODUCT_RELATIONS
+> {
+    private static readonly SORTABLE_FIELDS = [
+        'quantity',
+        'selling_price',
+        'is_active',
+        'is_controlled_drug',
+        'created_at',
+        'updated_at',
+    ] as const;
 
-    private readonly branchProductRelations: Prisma.BranchProductInclude = {
-        branch: {
-            select: {
-                id: true,
-                name: true,
-                pharmacy_id: true,
-            },
-        },
-        product: {
-            select: {
-                id: true,
-                name: true,
-                generic_name: true,
-                strength: true,
-                pack_quantity: true,
-                dosage_form_id: true,
-                category_id: true,
-                is_active: true,
-                manufacturer: {
-                    select: { name: true, description: true },
-                },
-                category: {
-                    select: { name: true, description: true },
-                },
-                dosage_form: {
-                    select: { name: true, description: true },
-                },
-            },
-        },
-    };
-
-    private buildWhere(query: BranchProductQueryDto): Prisma.BranchProductWhereInput {
-        const { search, branch_id, product_id, is_controlled_drug, is_active, is_deleted } = query;
-
-        return {
-            ...(is_deleted !== undefined && {
-                deleted_at: is_deleted ? { not: null } : null,
-            }),
-
-            ...(search && {
-                product: {
-                    OR: [
-                        {
-                            name: {
-                                contains: search,
-                                mode: 'insensitive',
-                            },
-                        },
-                        {
-                            generic_name: {
-                                contains: search,
-                                mode: 'insensitive',
-                            },
-                        },
-                        {
-                            barcode: {
-                                contains: search,
-                                mode: 'insensitive',
-                            },
-                        },
-                    ],
-                },
-            }),
-
-            ...(branch_id && {
-                branch_id,
-            }),
-
-            ...(product_id && {
-                product_id,
-            }),
-
-            ...(is_controlled_drug !== undefined && {
-                is_controlled_drug,
-            }),
-
-            ...(is_active !== undefined && {
-                is_active,
-            }),
-        };
+    constructor(prisma: PrismaService) {
+        super(prisma, 'branchProduct', {
+            defaultInclude: BRANCH_PRODUCT_RELATIONS,
+            softDelete: true,
+        });
     }
 
-    private buildOrderBy(
-        sort_by?: string,
-        sort_order: Prisma.SortOrder = 'desc',
-    ): Prisma.BranchProductOrderByWithRelationInput {
-        return {
-            [(sort_by ?? 'created_at') as keyof Prisma.BranchProductOrderByWithRelationInput]:
-                sort_order,
+    findMany(query: BranchProductQueryDto) {
+        const {
+            search,
+            branch_id,
+            product_id,
+            is_controlled_drug,
+            is_active,
+            is_deleted,
+            page,
+            limit,
+            sort_by,
+            sort_order,
+        } = query;
+
+        const productSearch = buildSearchFilter(search, ['name', 'generic_name', 'barcode']);
+
+        const where: Prisma.BranchProductWhereInput = {
+            ...buildSoftDeleteFilter(is_deleted),
+            ...('OR' in productSearch && { product: productSearch }),
+            ...(branch_id && { branch_id }),
+            ...(product_id && { product_id }),
+            ...(is_controlled_drug !== undefined && { is_controlled_drug }),
+            ...(is_active !== undefined && { is_active }),
         };
+
+        const orderBy = buildOrderBy(
+            sort_by,
+            sort_order,
+            BranchProductsRepository.SORTABLE_FIELDS,
+            'created_at',
+            'desc',
+        );
+
+        return this.paginate({ where, orderBy, page, limit });
     }
 
-    async findMany(query: BranchProductQueryDto) {
-        const { page, limit, sort_by, sort_order } = query;
-
-        const where = this.buildWhere(query);
-
-        const orderBy = this.buildOrderBy(sort_by, sort_order);
-
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.branchProduct.findMany({
-                where,
-                orderBy,
-                include: this.branchProductRelations,
-            });
-            return { records };
+    override findById(id: string, tx?: Prisma.TransactionClient): Promise<BranchProductWithRelations | null>;
+    override findById(
+        id: string,
+        branchId?: string,
+        tx?: Prisma.TransactionClient,
+    ): Promise<BranchProductWithRelations | null>;
+    override findById(
+        id: string,
+        branchIdOrTx?: string | Prisma.TransactionClient,
+        tx?: Prisma.TransactionClient,
+    ) {
+        if (typeof branchIdOrTx !== 'string') {
+            return super.findById(id, branchIdOrTx);
         }
 
-        const [records, total] = await this.prisma.$transaction([
-            this.prisma.branchProduct.findMany({
-                where,
-                orderBy,
-                include: this.branchProductRelations,
-                skip: (page - 1) * limit,
-                take: limit,
-            }),
-
-            this.prisma.branchProduct.count({
-                where,
-            }),
-        ]);
-
-        return {
-            records,
-            total,
-        };
-    }
-
-    findById(id: string, branchId: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProduct.findFirst({
-            where: {
-                id,
-                deleted_at: null,
-                branch_id: branchId,
-            },
-            include: this.branchProductRelations,
-        });
+        return this.findFirst(
+            { id, deleted_at: null, branch_id: branchIdOrTx },
+            tx,
+            { include: BRANCH_PRODUCT_RELATIONS },
+        );
     }
 
     findByBranchAndProduct(
@@ -156,52 +130,41 @@ export class BranchProductsRepository {
         excludeId?: string,
         tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).branchProduct.findFirst({
-            where: {
+        return this.findFirst(
+            {
                 branch_id: branchId,
                 product_id: productId,
                 deleted_at: null,
-
-                ...(excludeId && {
-                    NOT: {
-                        id: excludeId,
-                    },
-                }),
+                ...buildExcludeIdFilter(excludeId),
             },
-        });
+            tx,
+        );
     }
 
-    create(
+    override create(
         branchId: string,
         data: BranchProductFieldsDto & { quantity?: number },
         tx?: Prisma.TransactionClient,
+    ): Promise<BranchProductWithRelations>;
+    override create(
+        data: Prisma.BranchProductUncheckedCreateInput,
+        tx?: Prisma.TransactionClient,
+    ): Promise<BranchProductWithRelations>;
+    override create(
+        branchIdOrData: string | Prisma.BranchProductUncheckedCreateInput,
+        dataOrTx?: (BranchProductFieldsDto & { quantity?: number }) | Prisma.TransactionClient,
+        tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).branchProduct.create({
-            data: { ...data, branch_id: branchId },
-            include: this.branchProductRelations,
-        });
-    }
+        if (typeof branchIdOrData === 'string') {
+            const payload = dataOrTx as BranchProductFieldsDto & { quantity?: number };
+            return super.create({ ...payload, branch_id: branchIdOrData }, tx);
+        }
 
-    update(id: string, data: UpdateBranchProductDto, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProduct.update({
-            where: {
-                id,
-            },
-            data,
-            include: this.branchProductRelations,
-        });
+        return super.create(branchIdOrData, dataOrTx as Prisma.TransactionClient | undefined);
     }
 
     updateQuantity(id: string, quantity: number, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProduct.update({
-            where: {
-                id,
-            },
-            data: {
-                quantity,
-            },
-            include: this.branchProductRelations,
-        });
+        return super.update(id, { quantity }, tx);
     }
 
     incrementQuantity(
@@ -210,45 +173,18 @@ export class BranchProductsRepository {
         sellingPrice?: number,
         tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).branchProduct.update({
-            where: {
-                id,
+        return super.update(
+            id,
+            {
+                quantity: { increment: quantity },
+                ...(sellingPrice !== undefined && { selling_price: sellingPrice }),
             },
-            data: {
-                quantity: {
-                    increment: quantity,
-                },
-                ...(sellingPrice !== undefined && {
-                    selling_price: sellingPrice,
-                }),
-            },
-            include: this.branchProductRelations,
-        });
+            tx,
+        );
     }
 
     decrementQuantity(id: string, quantity: number, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProduct.update({
-            where: {
-                id,
-            },
-            data: {
-                quantity: {
-                    decrement: quantity,
-                },
-            },
-            include: this.branchProductRelations,
-        });
-    }
-
-    delete(id: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProduct.update({
-            where: {
-                id,
-            },
-            data: {
-                deleted_at: new Date(),
-            },
-        });
+        return super.update(id, { quantity: { decrement: quantity } }, tx);
     }
 
     findByBranchAndProductOrFail(branchId: string, productId: string) {
@@ -258,11 +194,11 @@ export class BranchProductsRepository {
                 product_id: productId,
                 deleted_at: null,
             },
-            include: this.branchProductRelations,
+            include: BRANCH_PRODUCT_RELATIONS,
         });
     }
 
-    async findAlternatives(params: {
+    findAlternatives(params: {
         branchId: string;
         excludeProductId: string;
         genericName: string;
@@ -278,77 +214,22 @@ export class BranchProductsRepository {
             branch_id: branchId,
             deleted_at: null,
             is_active: true,
-            quantity: {
-                gt: 0,
-            },
-            product_id: {
-                not: excludeProductId,
-            },
+            quantity: { gt: 0 },
+            product_id: { not: excludeProductId },
             product: {
                 deleted_at: null,
                 is_active: true,
                 dosage_form_id: dosageFormId,
-                generic_name: {
-                    equals: genericName,
-                    mode: 'insensitive',
-                },
-                ...(search && {
-                    OR: [
-                        {
-                            name: {
-                                contains: search,
-                                mode: 'insensitive',
-                            },
-                        },
-                        {
-                            strength: {
-                                contains: search,
-                                mode: 'insensitive',
-                            },
-                        },
-                        {
-                            barcode: {
-                                contains: search,
-                                mode: 'insensitive',
-                            },
-                        },
-                    ],
-                }),
+                generic_name: { equals: genericName, mode: 'insensitive' },
+                ...buildSearchFilter(search, ['name', 'strength', 'barcode']),
             },
         };
 
-        const orderBy: Prisma.BranchProductOrderByWithRelationInput[] = [
-            { quantity: 'desc' },
-            { selling_price: 'asc' },
-        ];
-
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.branchProduct.findMany({
-                where,
-                orderBy,
-                include: this.branchProductRelations,
-            });
-            return { records };
-        }
-
-        const [records, total] = await this.prisma.$transaction([
-            this.prisma.branchProduct.findMany({
-                where,
-                orderBy,
-                include: this.branchProductRelations,
-                skip: (page - 1) * limit,
-                take: limit,
-            }),
-            this.prisma.branchProduct.count({
-                where,
-            }),
-        ]);
-
-        return {
-            records,
-            total,
-        };
+        return this.paginate({
+            where,
+            orderBy: [{ quantity: 'desc' }, { selling_price: 'asc' }],
+            page,
+            limit,
+        });
     }
 }

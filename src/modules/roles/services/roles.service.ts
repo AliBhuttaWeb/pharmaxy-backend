@@ -3,7 +3,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { MESSAGES } from '../constants/messages.constants';
 import { FindRolesQueryDto, UpdateRolePermissionsDto } from '../dtos';
 import { RolesRepository } from '../repositories/roles.repository';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import type { AuthenticatedUser } from '@/modules/auth/types';
 import { groupPermissionsByModule } from '@/modules/permissions/helpers/permissions.helper';
 import { PermissionsService } from '@/modules/permissions/services/permissions.service';
@@ -17,7 +17,6 @@ export class RolesService {
     ) {}
 
     async list(query: FindRolesQueryDto, currentUser: AuthenticatedUser) {
-        const { page, limit } = query;
         let allowedRoleIds: string[] | undefined;
 
         if (!isSuperAdmin(currentUser.roles)) {
@@ -25,24 +24,15 @@ export class RolesService {
             allowedRoleIds = await this.rolesRepository.findChildRoleIds(parentRoleIds);
         }
 
-        const { records, total } = await this.rolesRepository.findMany(query, allowedRoleIds);
-
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-
-        return { records, pagination };
+        const result = await this.rolesRepository.findMany(query, allowedRoleIds);
+        return buildPaginatedResponse(result, query);
     }
 
     async listSignup(query: FindRolesQueryDto) {
-        const { page, limit } = query;
-        const { records, total } = await this.rolesRepository.findMany(query, undefined, {
+        const result = await this.rolesRepository.findMany(query, undefined, {
             signupOnly: true,
         });
-
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-
-        return { records, pagination };
+        return buildPaginatedResponse(result, query);
     }
 
     async getChildRoles(currentUser: AuthenticatedUser, query?: FindRolesQueryDto) {

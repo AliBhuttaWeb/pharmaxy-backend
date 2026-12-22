@@ -13,7 +13,7 @@ import { ProductsRepository } from '../repositories/products.repository';
 import { ManufacturersService } from '@/modules/manufacturers/services/manufacturer.service';
 import { CategoriesService } from '@/modules/categories/services/categories.service';
 import { DosageFormsService } from '@/modules/dosage-forms/services/dosage-forms.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 @Injectable()
 export class ProductsService {
@@ -28,11 +28,8 @@ export class ProductsService {
     ) {}
 
     async findMany(query: ProductQueryDto) {
-        const { limit, page } = query;
-        const { records, total } = await this.productsRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.productsRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string) {

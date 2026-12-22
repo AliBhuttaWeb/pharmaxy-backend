@@ -8,7 +8,7 @@ import {
     UpdateSupplierStatusDto,
 } from '../dtos';
 import { SuppliersRepository } from '../repositories/suppliers.repository';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { AuthenticatedUser } from '@/modules/auth/types';
 import { ensurePharmacyAccess, getActivePharmacyId, isSuperAdmin } from '@/common/helpers';
 
@@ -22,11 +22,8 @@ export class SuppliersService {
                 ? query.pharmacy_id
                 : getActivePharmacyId(user);
         }
-        const { limit, page } = query;
-        const { records, total } = await this.suppliersRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.suppliersRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async get(id: string, user: AuthenticatedUser) {

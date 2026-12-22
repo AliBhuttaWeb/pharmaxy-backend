@@ -1,183 +1,82 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma, Supplier, SupplierStatus } from '@gen/prisma/client';
 
-import { Prisma, SupplierStatus } from '@gen/prisma/client';
+import {
+    BaseRepository,
+    buildOrderBy,
+    buildSearchFilter,
+    buildSoftDeleteFilter,
+} from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
 
 import { CreateSupplierDto, FindSuppliersQueryDto, UpdateSupplierDto } from '../dtos';
 
 @Injectable()
-export class SuppliersRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class SuppliersRepository extends BaseRepository<
+    Supplier,
+    Prisma.SupplierWhereInput,
+    CreateSupplierDto,
+    UpdateSupplierDto | Prisma.SupplierUpdateInput,
+    Prisma.SupplierOrderByWithRelationInput
+> {
+    private static readonly SORTABLE_FIELDS = [
+        'name',
+        'company_name',
+        'contact_person',
+        'city',
+        'status',
+        'created_at',
+        'updated_at',
+    ] as const;
 
-    async findMany(query: FindSuppliersQueryDto) {
+    constructor(prisma: PrismaService) {
+        super(prisma, 'supplier', { softDelete: true });
+    }
+
+    findMany(query: FindSuppliersQueryDto) {
         const { search, pharmacy_id, status, is_deleted, page, limit, sort_by, sort_order } = query;
 
         const where: Prisma.SupplierWhereInput = {
-            ...(is_deleted !== undefined && {
-                deleted_at: is_deleted ? { not: null } : null,
-            }),
-
-            ...(search && {
-                OR: [
-                    {
-                        name: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        company_name: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        contact_person: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        phone: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        email: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                    {
-                        city: {
-                            contains: search,
-                            mode: 'insensitive',
-                        },
-                    },
-                ],
-            }),
-
-            ...(pharmacy_id && {
-                pharmacy_id,
-            }),
-
-            ...(status && {
-                status,
-            }),
+            ...buildSoftDeleteFilter(is_deleted),
+            ...buildSearchFilter(search, [
+                'name',
+                'company_name',
+                'contact_person',
+                'phone',
+                'email',
+                'city',
+            ]),
+            ...(pharmacy_id && { pharmacy_id }),
+            ...(status && { status }),
         };
 
-        const sortableFields = [
-            'name',
-            'company_name',
-            'contact_person',
-            'city',
-            'status',
+        const orderBy = buildOrderBy(
+            sort_by,
+            sort_order,
+            SuppliersRepository.SORTABLE_FIELDS,
             'created_at',
-            'updated_at',
-        ] as const;
+            'desc',
+        );
 
-        type SortableField = (typeof sortableFields)[number];
-
-        const field: SortableField =
-            sort_by && sortableFields.includes(sort_by as SortableField)
-                ? (sort_by as SortableField)
-                : 'created_at';
-
-        const orderBy: Prisma.SupplierOrderByWithRelationInput = {
-            [field]: sort_order || 'desc',
-        };
-
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.supplier.findMany({
-                where,
-                orderBy,
-            });
-            return { records };
-        }
-
-        const [records, total] = await this.prisma.$transaction([
-            this.prisma.supplier.findMany({
-                where,
-                orderBy,
-                skip: (page - 1) * limit,
-                take: limit,
-            }),
-            this.prisma.supplier.count({
-                where,
-            }),
-        ]);
-
-        return {
-            records,
-            total,
-        };
+        return this.paginate({ where, orderBy, page, limit });
     }
 
-    findById(id: string) {
-        return this.prisma.supplier.findFirst({
-            where: {
-                id,
-                deleted_at: null,
-            },
-        });
+    findByName(pharmacyId: string, name: string, tx?: Prisma.TransactionClient) {
+        return this.findFirst({ pharmacy_id: pharmacyId, name, deleted_at: null }, tx);
     }
 
-    findByName(pharmacyId: string, name: string) {
-        return this.prisma.supplier.findFirst({
-            where: {
-                pharmacy_id: pharmacyId,
-                name,
-                deleted_at: null,
-            },
-        });
-    }
-
-    create(dto: CreateSupplierDto) {
+    override create(dto: CreateSupplierDto, tx?: Prisma.TransactionClient) {
         const { pharmacy_id, ...data } = dto;
 
-        return this.prisma.supplier.create({
+        return this.prisma.getClient(tx).supplier.create({
             data: {
                 ...data,
-                pharmacy: {
-                    connect: {
-                        id: pharmacy_id,
-                    },
-                },
+                pharmacy: { connect: { id: pharmacy_id } },
             },
         });
     }
 
-    update(id: string, dto: UpdateSupplierDto) {
-        return this.prisma.supplier.update({
-            where: {
-                id,
-            },
-            data: dto,
-        });
-    }
-
-    updateStatus(id: string, status: SupplierStatus) {
-        return this.prisma.supplier.update({
-            where: {
-                id,
-            },
-            data: {
-                status,
-            },
-        });
-    }
-
-    delete(id: string) {
-        return this.prisma.supplier.update({
-            where: {
-                id,
-            },
-            data: {
-                deleted_at: new Date(),
-            },
-        });
+    updateStatus(id: string, status: SupplierStatus, tx?: Prisma.TransactionClient) {
+        return super.update(id, { status }, tx);
     }
 }

@@ -10,7 +10,7 @@ import { CreateCategoryDto, CategoryQueryDto, UpdateCategoryDto } from '../dtos'
 import { MESSAGES } from '../constants';
 import { CategoriesRepository } from '../repositories/categories.repository';
 import { ProductsService } from '@/modules/products/services/products.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 @Injectable()
 export class CategoriesService {
@@ -21,11 +21,8 @@ export class CategoriesService {
     ) {}
 
     async findMany(query: CategoryQueryDto) {
-        const { limit, page } = query;
-        const { records, total } = await this.categoriesRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.categoriesRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string) {

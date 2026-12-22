@@ -1,167 +1,90 @@
 import { Injectable } from '@nestjs/common';
-
 import { Prisma, SubscriptionStatus } from '@gen/prisma/client';
 
+import { BaseRepository, buildOrderBy } from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
 
 import { SubscriptionQueryDto } from '../dtos';
 
+const SUBSCRIPTION_RELATIONS = {
+    pharmacy: true,
+    plan: true,
+    payments: true,
+} satisfies Prisma.SubscriptionInclude;
+
+type SubscriptionWithRelations = Prisma.SubscriptionGetPayload<{
+    include: typeof SUBSCRIPTION_RELATIONS;
+}>;
+
 @Injectable()
-export class SubscriptionsRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class SubscriptionsRepository extends BaseRepository<
+    SubscriptionWithRelations,
+    Prisma.SubscriptionWhereInput,
+    Prisma.SubscriptionCreateInput,
+    Prisma.SubscriptionUpdateInput,
+    Prisma.SubscriptionOrderByWithRelationInput,
+    typeof SUBSCRIPTION_RELATIONS
+> {
+    private static readonly SORTABLE_FIELDS = [
+        'status',
+        'started_at',
+        'expires_at',
+        'created_at',
+        'updated_at',
+    ] as const;
 
-    private readonly subscriptionRelations: Prisma.SubscriptionInclude = {
-        pharmacy: true,
-
-        plan: true,
-
-        payments: true,
-    };
-
-    private buildWhere(query: SubscriptionQueryDto): Prisma.SubscriptionWhereInput {
-        const { pharmacy_id, status } = query;
-
-        return {
-            ...(pharmacy_id && {
-                pharmacy_id,
-            }),
-
-            ...(status && {
-                status,
-            }),
-        };
-    }
-
-    private buildOrderBy(
-        sort_by?: string,
-        sort_order: Prisma.SortOrder = 'desc',
-    ): Prisma.SubscriptionOrderByWithRelationInput {
-        return {
-            [(sort_by ?? 'created_at') as keyof Prisma.SubscriptionOrderByWithRelationInput]:
-                sort_order,
-        };
-    }
-
-    async findMany(query: SubscriptionQueryDto) {
-        const { page, limit, sort_by, sort_order } = query;
-
-        const where = this.buildWhere(query);
-
-        const orderBy = this.buildOrderBy(sort_by, sort_order);
-
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.subscription.findMany({
-                where,
-
-                orderBy,
-
-                include: this.subscriptionRelations,
-            });
-            return { records };
-        }
-
-        const [records, total] = await this.prisma.$transaction([
-            this.prisma.subscription.findMany({
-                where,
-
-                orderBy,
-
-                include: this.subscriptionRelations,
-
-                skip: (page - 1) * limit,
-
-                take: limit,
-            }),
-
-            this.prisma.subscription.count({
-                where,
-            }),
-        ]);
-
-        return {
-            records,
-            total,
-        };
-    }
-
-    findById(id: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).subscription.findUnique({
-            where: {
-                id,
-            },
-
-            include: this.subscriptionRelations,
+    constructor(prisma: PrismaService) {
+        super(prisma, 'subscription', {
+            defaultInclude: SUBSCRIPTION_RELATIONS,
+            softDelete: false,
         });
+    }
+
+    findMany(query: SubscriptionQueryDto) {
+        const { pharmacy_id, status, page, limit, sort_by, sort_order } = query;
+
+        const where: Prisma.SubscriptionWhereInput = {
+            ...(pharmacy_id && { pharmacy_id }),
+            ...(status && { status }),
+        };
+
+        const orderBy = buildOrderBy(
+            sort_by,
+            sort_order,
+            SubscriptionsRepository.SORTABLE_FIELDS,
+            'created_at',
+            'desc',
+        );
+
+        return this.paginate({ where, orderBy, page, limit });
     }
 
     findActiveByPharmacyId(pharmacyId: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).subscription.findFirst({
-            where: {
+        return this.findFirst(
+            {
                 pharmacy_id: pharmacyId,
-
-                status: {
-                    in: [SubscriptionStatus.TRIAL, SubscriptionStatus.ACTIVE],
-                },
+                status: { in: [SubscriptionStatus.TRIAL, SubscriptionStatus.ACTIVE] },
             },
-
-            include: this.subscriptionRelations,
-
-            orderBy: {
-                created_at: 'desc',
-            },
-        });
+            tx,
+            { include: SUBSCRIPTION_RELATIONS, orderBy: { created_at: 'desc' } },
+        );
     }
 
     findLatestByPharmacyId(pharmacyId: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).subscription.findFirst({
-            where: {
-                pharmacy_id: pharmacyId,
-            },
-
-            include: this.subscriptionRelations,
-
-            orderBy: {
-                created_at: 'desc',
-            },
+        return this.findFirst({ pharmacy_id: pharmacyId }, tx, {
+            include: SUBSCRIPTION_RELATIONS,
+            orderBy: { created_at: 'desc' },
         });
     }
 
-    create(data: Prisma.SubscriptionCreateInput, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).subscription.create({
-            data,
-
-            include: this.subscriptionRelations,
-        });
-    }
-
-    update(id: string, data: Prisma.SubscriptionUpdateInput, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).subscription.update({
-            where: {
-                id,
-            },
-
-            data,
-
-            include: this.subscriptionRelations,
-        });
-    }
-
-    async findActiveSubscriptionByPharmacyId(pharmacyId: string) {
+    findActiveSubscriptionByPharmacyId(pharmacyId: string) {
         return this.prisma.subscription.findFirst({
             where: {
                 pharmacy_id: pharmacyId,
-                status: {
-                    in: ['ACTIVE', 'TRIAL'],
-                },
+                status: { in: [SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIAL] },
             },
-            include: {
-                plan: true,
-            },
-            orderBy: {
-                created_at: 'desc',
-            },
+            include: { plan: true },
+            orderBy: { created_at: 'desc' },
         });
     }
 }

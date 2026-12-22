@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@gen/prisma/client';
 
 import { buildPaginationMeta } from '@/common/pagination';
@@ -13,10 +13,17 @@ export class ContactRequestsService {
     constructor(private readonly contactRequestsRepository: ContactRequestsRepository) {}
 
     async create(dto: CreateContactRequestDto) {
+        const normalizedEmail = dto.email.trim().toLowerCase();
+        const existingToday = await this.contactRequestsRepository.findTodayByEmail(normalizedEmail);
+
+        if (existingToday) {
+            throw new ConflictException(CONTACT_REQUEST_MESSAGES.ERROR.DUPLICATE_TODAY);
+        }
+
         const contactRequest = await this.contactRequestsRepository.create({
             full_name: dto.full_name.trim(),
             pharmacy_name: dto.pharmacy_name.trim(),
-            email: dto.email.trim().toLowerCase(),
+            email: normalizedEmail,
             phone: dto.phone?.trim() || null,
             branch_count: dto.branch_count.trim(),
             preferred_plan: dto.preferred_plan?.trim() || null,

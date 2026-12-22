@@ -17,7 +17,7 @@ import { MESSAGES } from '../constants';
 import { SubscriptionsRepository } from '../repositories/subscriptions.repository';
 
 import { SubscriptionPlansService } from '@/modules/subscription-plans/services/subscription-plans.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { AuthenticatedUser } from '@/modules/auth/types';
 import { ensurePharmacyAccess, getActivePharmacyId, isSuperAdmin } from '@/common/helpers';
 
@@ -42,11 +42,8 @@ export class SubscriptionsService {
         if (!isSuperAdmin(user.roles)) {
             query.pharmacy_id = getActivePharmacyId(user);
         }
-        const { limit, page } = query;
-        const { records, total } = await this.subscriptionsRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.subscriptionsRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {

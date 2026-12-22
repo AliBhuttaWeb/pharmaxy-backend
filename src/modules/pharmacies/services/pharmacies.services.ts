@@ -17,7 +17,7 @@ import { UsersRepository } from '@/modules/users/repositories/users.repository';
 import { PharmacyPaymentMethodsService } from '@/modules/pharmacy-payment-methods/services/pharmacy-payment-methods.service';
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { AuthenticatedUser } from '@/modules/auth/types';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { ensurePharmacyAccess, getActivePharmacyId, isSuperAdmin } from '@/common/helpers';
 
 @Injectable()
@@ -43,13 +43,10 @@ export class PharmaciesService {
             ? query.pharmacy_id
             : getActivePharmacyId(user);
 
-        const { page, limit } = query;
         const { records, total } = await this.pharmaciesRepository.findMany(query, targetPharmacyId);
         const mappedRecords = (records || []).map((pharmacy) => this.mapPharmacyWithSubscription(pharmacy));
 
-        if (!total || !page || !limit) return { records: mappedRecords };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records: mappedRecords, pagination };
+        return buildPaginatedResponse({ records: mappedRecords, total }, query);
     }
 
     async get(id: string, user: AuthenticatedUser) {
@@ -159,16 +156,13 @@ export class PharmaciesService {
             ? query.pharmacy_id
             : getActivePharmacyId(user);
 
-        const { page, limit } = query;
         const { records, total } = await this.pharmaciesRepository.findDeleted(
             query,
             targetPharmacyId,
         );
         const mappedRecords = (records || []).map((pharmacy) => this.mapPharmacyWithSubscription(pharmacy));
 
-        if (!total || !page || !limit) return { records: mappedRecords };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records: mappedRecords, pagination };
+        return buildPaginatedResponse({ records: mappedRecords, total }, query);
     }
 }
 

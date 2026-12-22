@@ -10,7 +10,7 @@ import { MESSAGES } from '../constants';
 import { CreateManufacturerDto, FindManufacturersQueryDto, UpdateManufacturerDto } from '../dtos';
 import { ManufacturersRepository } from '../repositories/manufacturers.repository';
 import { ProductsService } from '@/modules/products/services/products.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 @Injectable()
 export class ManufacturersService {
@@ -21,11 +21,8 @@ export class ManufacturersService {
     ) {}
 
     async list(query: FindManufacturersQueryDto) {
-        const { limit, page } = query;
-        const { records, total } = await this.manufacturersRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.manufacturersRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async get(id: string) {

@@ -1,28 +1,41 @@
 import { Injectable } from '@nestjs/common';
-import { BatchSourceType, Prisma } from '@gen/prisma/client';
+import { BatchSourceType, BranchProductBatch, Prisma } from '@gen/prisma/client';
 
+import { BaseRepository, buildSoftDeleteFilter } from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
+
 import { ReceiveStockDto } from '../dtos';
 
+const BRANCH_PRODUCT_BATCH_RELATIONS = {
+    branch_product: true,
+    purchase_order_item: true,
+} satisfies Prisma.BranchProductBatchInclude;
+
 @Injectable()
-export class BranchProductBatchesRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class BranchProductBatchesRepository extends BaseRepository<
+    BranchProductBatch,
+    Prisma.BranchProductBatchWhereInput,
+    Prisma.BranchProductBatchUncheckedCreateInput,
+    Prisma.BranchProductBatchUncheckedUpdateInput,
+    Prisma.BranchProductBatchOrderByWithRelationInput
+> {
+    constructor(prisma: PrismaService) {
+        super(prisma, 'branchProductBatch', { softDelete: false });
+    }
 
-    private readonly branchProductBatchRelations: Prisma.BranchProductBatchInclude = {
-        branch_product: true,
-        purchase_order_item: true,
-    };
-
-    create(data: Prisma.BranchProductBatchUncheckedCreateInput, tx?: Prisma.TransactionClient) {
+    override create(
+        data: Prisma.BranchProductBatchUncheckedCreateInput,
+        tx?: Prisma.TransactionClient,
+    ) {
         return this.prisma.getClient(tx).branchProductBatch.create({
             data,
-            include: this.branchProductBatchRelations,
+            include: BRANCH_PRODUCT_BATCH_RELATIONS,
         });
     }
 
     createBatch(branchProductId: string, data: ReceiveStockDto, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProductBatch.create({
-            data: {
+        return super.create(
+            {
                 branch_product_id: branchProductId,
                 batch_number: data.batch_number,
                 manufacturing_date: data.manufacturing_date
@@ -34,44 +47,18 @@ export class BranchProductBatchesRepository {
                 quantity: data.quantity,
                 source_type: BatchSourceType.PURCHASE_ORDER,
             },
-        });
-    }
-
-    update(
-        id: string,
-        data: Prisma.BranchProductBatchUncheckedUpdateInput,
-        tx?: Prisma.TransactionClient,
-    ) {
-        return this.prisma.getClient(tx).branchProductBatch.update({
-            where: {
-                id,
-            },
-            data,
-        });
-    }
-
-    findById(id: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProductBatch.findUnique({
-            where: {
-                id,
-            },
-        });
+            tx,
+        );
     }
 
     findManyByBranchProduct(branchProductId: string, tx?: Prisma.TransactionClient) {
         return this.prisma.getClient(tx).branchProductBatch.findMany({
-            where: {
-                branch_product_id: branchProductId,
-                deleted_at: null,
-            },
-
-            orderBy: {
-                expiry_date: 'asc',
-            },
+            where: { branch_product_id: branchProductId, deleted_at: null },
+            orderBy: { expiry_date: 'asc' },
         });
     }
 
-    async findMany(
+    findMany(
         branchProductId: string,
         page?: number,
         limit?: number,
@@ -80,32 +67,16 @@ export class BranchProductBatchesRepository {
     ) {
         const where: Prisma.BranchProductBatchWhereInput = {
             branch_product_id: branchProductId,
-            ...(is_deleted !== undefined && {
-                deleted_at: is_deleted ? { not: null } : null,
-            }),
+            ...buildSoftDeleteFilter(is_deleted),
         };
 
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.branchProductBatch.findMany({
-                where,
-                orderBy: { expiry_date: 'asc' },
-            });
-            return { records };
-        }
-
-        const [records, total] = await this.prisma.$transaction([
-            this.prisma.branchProductBatch.findMany({
-                where,
-                orderBy: { expiry_date: 'asc' },
-                skip: (page - 1) * limit,
-                take: limit,
-            }),
-            this.prisma.branchProductBatch.count({ where }),
-        ]);
-
-        return { records, total };
+        return this.paginate({
+            where,
+            orderBy: { expiry_date: 'asc' },
+            page,
+            limit,
+            tx,
+        });
     }
 
     findByBranchProductAndBatch(
@@ -113,13 +84,10 @@ export class BranchProductBatchesRepository {
         batchNumber: string,
         tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).branchProductBatch.findFirst({
-            where: {
-                branch_product_id: branchProductId,
-                batch_number: batchNumber,
-                deleted_at: null,
-            },
-        });
+        return this.findFirst(
+            { branch_product_id: branchProductId, batch_number: batchNumber, deleted_at: null },
+            tx,
+        );
     }
 
     findByBranchProductAndBatchNumber(
@@ -127,73 +95,29 @@ export class BranchProductBatchesRepository {
         batchNumber: string,
         tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).branchProductBatch.findFirst({
-            where: {
-                branch_product_id: branchProductId,
-                batch_number: batchNumber,
-                deleted_at: null,
-            },
-        });
+        return this.findByBranchProductAndBatch(branchProductId, batchNumber, tx);
     }
 
     updateQuantity(id: string, quantity: number, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProductBatch.update({
-            where: {
-                id,
-            },
-
-            data: {
-                quantity,
-            },
-        });
+        return super.update(id, { quantity }, tx);
     }
 
     incrementQuantity(id: string, quantity: number, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProductBatch.update({
-            where: {
-                id,
-            },
-            data: {
-                quantity: {
-                    increment: quantity,
-                },
-            },
-        });
+        return super.update(id, { quantity: { increment: quantity } }, tx);
     }
 
     decrementQuantity(id: string, quantity: number, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).branchProductBatch.update({
-            where: {
-                id,
-            },
-            data: {
-                quantity: {
-                    decrement: quantity,
-                },
-            },
-        });
+        return super.update(id, { quantity: { decrement: quantity } }, tx);
     }
 
     findAvailableForSale(branchProductId: string, tx?: Prisma.TransactionClient) {
         return this.prisma.getClient(tx).branchProductBatch.findMany({
             where: {
                 branch_product_id: branchProductId,
-
-                quantity: {
-                    gt: 0,
-                },
-
+                quantity: { gt: 0 },
                 deleted_at: null,
             },
-
-            orderBy: [
-                {
-                    expiry_date: 'asc',
-                },
-                {
-                    created_at: 'asc',
-                },
-            ],
+            orderBy: [{ expiry_date: 'asc' }, { created_at: 'asc' }],
         });
     }
 

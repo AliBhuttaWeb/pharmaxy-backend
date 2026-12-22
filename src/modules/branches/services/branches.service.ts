@@ -19,7 +19,7 @@ import { SubscriptionConstraintService } from '@/modules/subscriptions/services/
 import { AuthenticatedUser } from '@/modules/auth/types';
 import { ensurePharmacyAccess, getActivePharmacyId, isSuperAdmin } from '@/common/helpers';
 import { Branch } from '@gen/prisma/client';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 @Injectable()
 export class BranchesService {
@@ -32,13 +32,9 @@ export class BranchesService {
         const targetPharmacyId = isSuperAdmin(currentUser.roles)
             ? query.pharmacy_id
             : getActivePharmacyId(currentUser);
-        const { limit, page } = query;
         query.pharmacy_id = targetPharmacyId;
-        const { records, total } = await this.branchesRepository.findMany(query);
-
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.branchesRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async get(id: string, currentUser: AuthenticatedUser) {

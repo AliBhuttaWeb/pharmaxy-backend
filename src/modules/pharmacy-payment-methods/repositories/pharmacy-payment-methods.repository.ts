@@ -1,11 +1,36 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@gen/prisma/client';
+
+import { BaseRepository } from '@/common/repositories';
 import { PrismaService } from '@/database/prisma/prisma.service';
+
 import { PharmacyPaymentMethodQueryDto } from '../dtos';
 
+const PHARMACY_PAYMENT_METHOD_RELATIONS = {
+    payment_method: {
+        include: { provider: true },
+    },
+} satisfies Prisma.PharmacyPaymentMethodInclude;
+
+type PharmacyPaymentMethodWithRelations = Prisma.PharmacyPaymentMethodGetPayload<{
+    include: typeof PHARMACY_PAYMENT_METHOD_RELATIONS;
+}>;
+
 @Injectable()
-export class PharmacyPaymentMethodsRepository {
-    constructor(private readonly prisma: PrismaService) {}
+export class PharmacyPaymentMethodsRepository extends BaseRepository<
+    PharmacyPaymentMethodWithRelations,
+    Prisma.PharmacyPaymentMethodWhereInput,
+    Prisma.PharmacyPaymentMethodUncheckedCreateInput,
+    Prisma.PharmacyPaymentMethodUncheckedUpdateInput,
+    Prisma.PharmacyPaymentMethodOrderByWithRelationInput,
+    typeof PHARMACY_PAYMENT_METHOD_RELATIONS
+> {
+    constructor(prisma: PrismaService) {
+        super(prisma, 'pharmacyPaymentMethod', {
+            defaultInclude: PHARMACY_PAYMENT_METHOD_RELATIONS,
+            softDelete: false,
+        });
+    }
 
     findByPaymentMethodId(
         pharmacyId: string,
@@ -22,7 +47,7 @@ export class PharmacyPaymentMethodsRepository {
         });
     }
 
-    async findMany(
+    findMany(
         pharmacyId: string,
         query?: PharmacyPaymentMethodQueryDto,
         tx?: Prisma.TransactionClient,
@@ -31,124 +56,62 @@ export class PharmacyPaymentMethodsRepository {
 
         const where: Prisma.PharmacyPaymentMethodWhereInput = {
             pharmacy_id: pharmacyId,
-            ...(is_active !== undefined && {
-                is_active,
-            }),
+            ...(is_active !== undefined && { is_active }),
         };
 
-        const isPaginated = page !== undefined && limit !== undefined;
-
-        if (!isPaginated) {
-            const records = await this.prisma.getClient(tx).pharmacyPaymentMethod.findMany({
-                where,
-                include: {
-                    payment_method: {
-                        include: {
-                            provider: true,
-                        },
-                    },
-                },
-                orderBy: {
-                    display_order: 'asc',
-                },
-            });
-            return { records };
-        }
-
-        const [records, total] = await this.prisma.getClient(tx).$transaction([
-            this.prisma.pharmacyPaymentMethod.findMany({
-                where,
-                include: {
-                    payment_method: {
-                        include: {
-                            provider: true,
-                        },
-                    },
-                },
-                orderBy: {
-                    display_order: 'asc',
-                },
-                skip: (page - 1) * limit,
-                take: limit,
-            }),
-            this.prisma.pharmacyPaymentMethod.count({
-                where,
-            }),
-        ]);
-
-        return {
-            records,
-            total,
-        };
-    }
-
-    findById(id: string, pharmacyId: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).pharmacyPaymentMethod.findFirst({
-            where: {
-                id,
-                pharmacy_id: pharmacyId,
-            },
-            include: {
-                payment_method: {
-                    include: {
-                        provider: true,
-                    },
-                },
-            },
+        return this.paginate({
+            where,
+            orderBy: { display_order: 'asc' },
+            page,
+            limit,
+            tx,
         });
     }
 
-    create(data: Prisma.PharmacyPaymentMethodUncheckedCreateInput, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).pharmacyPaymentMethod.create({
-            data,
-            include: {
-                payment_method: {
-                    include: {
-                        provider: true,
-                    },
-                },
-            },
-        });
-    }
-
-    update(
+    override findById(
         id: string,
-        pharmacyId: string,
-        data: Prisma.PharmacyPaymentMethodUncheckedUpdateInput,
+        tx?: Prisma.TransactionClient,
+    ): Promise<PharmacyPaymentMethodWithRelations | null>;
+    override findById(
+        id: string,
+        pharmacyId?: string,
+        tx?: Prisma.TransactionClient,
+    ): Promise<PharmacyPaymentMethodWithRelations | null>;
+    override findById(
+        id: string,
+        pharmacyIdOrTx?: string | Prisma.TransactionClient,
         tx?: Prisma.TransactionClient,
     ) {
-        return this.prisma.getClient(tx).pharmacyPaymentMethod.update({
-            where: {
-                id,
-            },
-            data,
-            include: {
-                payment_method: {
-                    include: {
-                        provider: true,
-                    },
-                },
-            },
+        if (typeof pharmacyIdOrTx !== 'string') {
+            return super.findById(id, pharmacyIdOrTx);
+        }
+
+        return this.findFirst({ id, pharmacy_id: pharmacyIdOrTx }, tx, {
+            include: PHARMACY_PAYMENT_METHOD_RELATIONS,
         });
+    }
+
+    override update(
+        id: string,
+        pharmacyIdOrData: string | Prisma.PharmacyPaymentMethodUncheckedUpdateInput,
+        dataOrTx?: Prisma.PharmacyPaymentMethodUncheckedUpdateInput | Prisma.TransactionClient,
+        tx?: Prisma.TransactionClient,
+    ) {
+        if (typeof pharmacyIdOrData === 'string') {
+            return super.update(
+                id,
+                dataOrTx as Prisma.PharmacyPaymentMethodUncheckedUpdateInput,
+                tx,
+            );
+        }
+
+        return super.update(id, pharmacyIdOrData, dataOrTx as Prisma.TransactionClient | undefined);
     }
 
     updateStatus(id: string, pharmacyId: string, isActive: boolean, tx?: Prisma.TransactionClient) {
         return this.prisma.getClient(tx).pharmacyPaymentMethod.updateMany({
-            where: {
-                id,
-                pharmacy_id: pharmacyId,
-            },
-            data: {
-                is_active: isActive,
-            },
-        });
-    }
-
-    delete(id: string, tx?: Prisma.TransactionClient) {
-        return this.prisma.getClient(tx).pharmacyPaymentMethod.delete({
-            where: {
-                id,
-            },
+            where: { id, pharmacy_id: pharmacyId },
+            data: { is_active: isActive },
         });
     }
 }

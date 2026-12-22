@@ -5,14 +5,17 @@
 - All exceptions thrown here (`NotFoundException`, `ConflictException`, `ForbiddenException`, etc.).
 - Call **own repositories** directly.
 - Call **other modules' services** for cross-module work — never their repositories.
-- No `this.prisma.*` in services.
+- No `this.prisma.*` in services (except `this.prisma.$transaction` when coordinating multi-repository atomic writes).
 - Import `MESSAGES` from `'../constants'` — no inline strings.
+- Keep service methods explicit (do not hide domain logic behind a generic CRUD base service); use shared helpers (`buildPaginatedResponse`, tenant helpers) to remove boilerplate.
 
 ---
 
 ## Standard CRUD service
 
 ```ts
+import { buildPaginatedResponse } from '@/common/pagination';
+
 @Injectable()
 export class ProductsService {
     constructor(
@@ -21,11 +24,8 @@ export class ProductsService {
     ) {}
 
     async findMany(query: ProductQueryDto) {
-        const { limit, page } = query;
-        const { records, total } = await this.productsRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.productsRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string) {
@@ -74,11 +74,19 @@ await this.prismaService.$transaction(async (tx) => {
 
 ## Pagination helper
 
-Always use `buildPaginationMeta` from `@/common/pagination`:
+Always use `buildPaginatedResponse` from `@/common/pagination` for list endpoints:
 
 ```ts
-const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-return { records, pagination };
+const result = await this.productsRepository.findMany(query);
+return buildPaginatedResponse(result, query);
 ```
 
-If query has no `page`/`limit`, return `{ records }` without pagination meta.
+When mapping records before returning:
+
+```ts
+const { records, total } = await this.pharmaciesRepository.findMany(query, pharmacyId);
+const mapped = records.map((item) => this.mapItem(item));
+return buildPaginatedResponse({ records: mapped, total }, query);
+```
+
+If query has no `page`/`limit`, `buildPaginatedResponse` returns `{ records }` without pagination meta. When `page` and `limit` are present (including `total === 0`), it returns `{ records, pagination }`.

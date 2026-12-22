@@ -23,7 +23,7 @@ import { AuthenticatedUser } from '@/modules/auth/types';
 import { UserBranchesRepository } from '../repositories/user-branches.repository';
 import { PrismaService } from '@/database/prisma/prisma.service';
 import { resolveUserScope } from '../helpers/resolve-user-scope.helper';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { PermissionsService } from '@/modules/permissions/services/permissions.service';
 import { RolesService } from '@/modules/roles/services/roles.service';
 import { isSuperAdmin, ensurePharmacyAccess } from '@/common/helpers';
@@ -60,11 +60,8 @@ export class UsersService {
         const isUserSuperAdmin = isSuperAdmin(user.roles);
         const pharmacyId = !isUserSuperAdmin ? (user.pharmacy_id || undefined) : undefined;
 
-        const { limit, page } = query;
-        const { records, total } = await this.usersRepository.findMany(query, pharmacyId, user.id);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.usersRepository.findMany(query, pharmacyId, user.id);
+        return buildPaginatedResponse(result, query);
     }
 
     async get(id: string, currentUser: AuthenticatedUser) {

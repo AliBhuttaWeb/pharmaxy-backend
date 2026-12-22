@@ -10,7 +10,7 @@ import { MESSAGES } from '../constants';
 import { CreateDosageFormDto, DosageFormQueryDto, UpdateDosageFormDto } from '../dtos';
 import { DosageFormsRepository } from '../repositories/dosage-forms.repository';
 import { ProductsService } from '@/modules/products/services/products.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 @Injectable()
 export class DosageFormsService {
@@ -21,11 +21,8 @@ export class DosageFormsService {
     ) {}
 
     async findMany(query: DosageFormQueryDto) {
-        const { limit, page } = query;
-        const { records, total } = await this.dosageFormRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.dosageFormRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string) {

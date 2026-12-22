@@ -8,7 +8,7 @@ import {
 import { NearbyReservationStatus, RadiusUnit } from '@gen/prisma/enums';
 
 import { PrismaService } from '@/database/prisma/prisma.service';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse, buildPaginationMeta } from '@/common/pagination';
 import { getActiveBranchId, isSuperAdmin } from '@/common/helpers';
 import { AuthenticatedUser } from '@/modules/auth/types';
 
@@ -374,7 +374,6 @@ export class NearbyInventoriesService {
 
         await this.releaseExpiredReservations(currentBranchId);
 
-        const { page, limit } = query;
         const { records: rawRecords, total } = await this.nearbyReservationsRepository.findMany(
             query,
             currentBranchId,
@@ -390,13 +389,7 @@ export class NearbyInventoriesService {
                       : undefined,
         }));
 
-        if (!total || !page || !limit) {
-            return { records };
-        }
-
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-
-        return { records, pagination };
+        return buildPaginatedResponse({ records, total }, query);
     }
 
     async getReservation(id: string, user: AuthenticatedUser) {

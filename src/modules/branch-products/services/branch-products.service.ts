@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { BatchSourceType } from '@gen/prisma/client';
 
 import { PrismaService } from '@/database/prisma/prisma.service';
-import { buildPaginationMeta, PaginationQueryDto } from '@/common/pagination';
+import { buildPaginatedResponse, PaginationQueryDto } from '@/common/pagination';
 import { AuthenticatedUser } from '@/modules/auth/types';
 import { getActiveBranchId } from '@/common/helpers';
 import { ProductsService } from '@/modules/products/services/products.service';
@@ -35,12 +35,8 @@ export class BranchProductsService {
 
     async findMany(query: BranchProductQueryDto, user) {
         query.branch_id = getActiveBranchId(user);
-
-        const { limit, page } = query;
-        const { records, total } = await this.branchProductsRepository.findMany(query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.branchProductsRepository.findMany(query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {
@@ -222,18 +218,8 @@ export class BranchProductsService {
         await this.findById(id, user);
 
         const { page, limit } = query;
-
-        const { records, total } = await this.branchProductBatchesRepository.findMany(
-            id,
-            page,
-            limit,
-        );
-
-        if (!total || !page || !limit) return { records };
-
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-
-        return { records, pagination };
+        const result = await this.branchProductBatchesRepository.findMany(id, page, limit);
+        return buildPaginatedResponse(result, query);
     }
 
     async findAlternatives(id: string, query: PaginationQueryDto, user: AuthenticatedUser) {
@@ -246,7 +232,7 @@ export class BranchProductsService {
             throw new NotFoundException(MESSAGES.ERROR.NOT_FOUND);
         }
 
-        const { records, total } = await this.branchProductsRepository.findAlternatives({
+        const result = await this.branchProductsRepository.findAlternatives({
             branchId,
             excludeProductId: branchProduct.product_id,
             genericName: branchProduct.product.generic_name,
@@ -256,12 +242,6 @@ export class BranchProductsService {
             limit,
         });
 
-        if (!total || !page || !limit) {
-            return { records };
-        }
-
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-
-        return { records, pagination };
+        return buildPaginatedResponse(result, query);
     }
 }

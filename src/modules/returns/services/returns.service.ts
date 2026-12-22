@@ -14,7 +14,7 @@ import { MESSAGES } from '../constants';
 
 import { PreparedReturnBatch, PreparedReturnItem } from '../types';
 import { InvoiceStatus, ReturnStatus } from '@gen/prisma/enums';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 @Injectable()
 export class ReturnsService {
@@ -278,11 +278,8 @@ export class ReturnsService {
 
     async findMany(query: ReturnQueryDto, user: AuthenticatedUser) {
         const effectiveBranchId = getActiveBranchId(user);
-        const { limit, page } = query;
-        const { records, total } = await this.returnsRepository.findMany(effectiveBranchId, query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.returnsRepository.findMany(effectiveBranchId, query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {

@@ -19,7 +19,7 @@ import { MESSAGES as PRODUCT_MESSAGES } from '@/modules/products/constants/messa
 import { generateHoldNumber } from '../helpers/generate-hold-number';
 import { allocateStock } from '@/modules/pos/helpers/allocate-stock';
 import { Prisma } from '@gen/prisma/client';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 
 type PreparedHoldItem = {
     branch_product_id: string;
@@ -221,11 +221,8 @@ export class HoldOrdersService {
             branchId = getActiveBranchId(branchIdOrUser);
         }
 
-        const { limit, page } = query;
-        const { records, total } = await this.holdOrdersRepository.findMany(branchId, query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.holdOrdersRepository.findMany(branchId, query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {

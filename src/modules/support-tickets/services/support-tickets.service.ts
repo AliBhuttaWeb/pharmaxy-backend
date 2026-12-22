@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthenticatedUser } from '@/modules/auth/types';
 import { getActiveBranchId, isSuperAdmin } from '@/common/helpers';
-import { buildPaginationMeta } from '@/common/pagination';
+import { buildPaginatedResponse } from '@/common/pagination';
 import { CreateSupportTicketDto, SupportTicketQueryDto, UpdateSupportTicketStatusDto } from '../dtos';
 import { SupportTicketsRepository } from '../repositories/support-tickets.repository';
 import { MESSAGES } from '../constants';
@@ -13,11 +13,8 @@ export class SupportTicketsService {
     async findMany(user: AuthenticatedUser, query: SupportTicketQueryDto) {
         const isUserSuperAdmin = isSuperAdmin(user.roles);
         const branchId = isUserSuperAdmin ? query.branch_id : getActiveBranchId(user);
-        const { limit, page } = query;
-        const { records, total } = await this.supportTicketsRepository.findMany(branchId, query);
-        if (!total || !page || !limit) return { records };
-        const pagination = buildPaginationMeta({ currentPage: page, limit, totalRecords: total });
-        return { records, pagination };
+        const result = await this.supportTicketsRepository.findMany(branchId, query);
+        return buildPaginatedResponse(result, query);
     }
 
     async findById(id: string, user: AuthenticatedUser) {
